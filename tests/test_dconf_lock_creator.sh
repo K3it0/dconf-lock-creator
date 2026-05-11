@@ -126,6 +126,64 @@ else
     PASS=$((PASS + 1))
 fi
 
+echo "=== -d DIR processes all .conf files in directory ==="
+dirmode_dir="$tmpdir/dirmode"
+mkdir -p "$dirmode_dir"
+cat > "$dirmode_dir/alpha.conf" <<'EOF'
+[org/gnome/desktop/background]
+picture-uri='file:///bg.jpg'
+EOF
+cat > "$dirmode_dir/beta.conf" <<'EOF'
+[org/gnome/desktop/interface]
+gtk-theme='Adwaita'
+EOF
+result=$(bash "$SCRIPT" -d "$dirmode_dir")
+assert_eq "-d processes both .conf files" \
+    "/org/gnome/desktop/background/picture-uri
+/org/gnome/desktop/interface/gtk-theme" \
+    "$result"
+
+echo "=== -d DIR combined with explicit FILE argument ==="
+extra_file=$(make_settings extra.conf <<'EOF'
+[org/gnome/desktop/session]
+idle-delay=uint32 300
+EOF
+)
+result=$(bash "$SCRIPT" -d "$dirmode_dir" "$extra_file")
+assert_eq "-d combined with FILE argument merges all keys" \
+    "/org/gnome/desktop/background/picture-uri
+/org/gnome/desktop/interface/gtk-theme
+/org/gnome/desktop/session/idle-delay" \
+    "$result"
+
+echo "=== -d DIR with empty directory warns but does not fail ==="
+empty_dir="$tmpdir/empty_dir"
+mkdir -p "$empty_dir"
+# Must not exit non-zero; warning goes to stderr
+if bash "$SCRIPT" -d "$empty_dir" "$extra_file" 2>/tmp/dconf_test_stderr; then
+    echo "  PASS: exits zero even when -d dir has no .conf files"
+    PASS=$((PASS + 1))
+else
+    echo "  FAIL: should not exit non-zero when -d dir is empty"
+    FAIL=$((FAIL + 1))
+fi
+if grep -q "Warning" /tmp/dconf_test_stderr; then
+    echo "  PASS: warning printed to stderr for empty directory"
+    PASS=$((PASS + 1))
+else
+    echo "  FAIL: no warning printed to stderr for empty directory"
+    FAIL=$((FAIL + 1))
+fi
+rm -f /tmp/dconf_test_stderr
+
+echo "=== Windows-style CRLF line endings are handled ==="
+crlf_file="$tmpdir/crlf.conf"
+printf '[org/gnome/desktop/background]\r\npicture-uri=bg.jpg\r\n' > "$crlf_file"
+result=$(bash "$SCRIPT" "$crlf_file")
+assert_eq "CRLF file produces clean lock path" \
+    "/org/gnome/desktop/background/picture-uri" \
+    "$result"
+
 # --- summary ---
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
