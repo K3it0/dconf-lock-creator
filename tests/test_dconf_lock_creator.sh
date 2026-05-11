@@ -126,6 +126,60 @@ else
     PASS=$((PASS + 1))
 fi
 
+echo "=== orphan key before any section header triggers warning ==="
+f=$(make_settings orphan_key.conf <<'EOF'
+orphan-key=some-value
+
+[org/gnome/desktop/interface]
+gtk-theme='Adwaita'
+EOF
+)
+stdout=$(bash "$SCRIPT" "$f" 2>/tmp/dconf_test_orphan_stderr)
+stderr=$(cat /tmp/dconf_test_orphan_stderr)
+rm -f /tmp/dconf_test_orphan_stderr
+# The orphan key must NOT appear in stdout
+assert_eq "orphan key does not appear in stdout" \
+    "/org/gnome/desktop/interface/gtk-theme" \
+    "$stdout"
+# A warning must be printed to stderr
+if echo "$stderr" | grep -q "Warning: key 'orphan-key'"; then
+    echo "  PASS: warning printed to stderr for orphan key"
+    PASS=$((PASS + 1))
+else
+    echo "  FAIL: expected warning for orphan key on stderr"
+    echo "        stderr was: $stderr"
+    FAIL=$((FAIL + 1))
+fi
+# Exit code must be 0 (warning is non-fatal)
+bash "$SCRIPT" "$f" > /dev/null 2>&1
+orphan_exit=$?
+if [ "$orphan_exit" -eq 0 ]; then
+    echo "  PASS: exit code is 0 for orphan key (non-fatal warning)"
+    PASS=$((PASS + 1))
+else
+    echo "  FAIL: exit code should be 0 for orphan key warning, got $orphan_exit"
+    FAIL=$((FAIL + 1))
+fi
+
+echo "=== normal file with all keys inside sections produces no warning ==="
+f=$(make_settings no_orphan.conf <<'EOF'
+[org/gnome/desktop/background]
+picture-uri='file:///bg.jpg'
+
+[org/gnome/desktop/interface]
+gtk-theme='Adwaita'
+EOF
+)
+stderr=$(bash "$SCRIPT" "$f" 2>&1 >/dev/null)
+if [ -z "$stderr" ]; then
+    echo "  PASS: no warning for well-formed file"
+    PASS=$((PASS + 1))
+else
+    echo "  FAIL: unexpected stderr output for well-formed file"
+    echo "        stderr was: $stderr"
+    FAIL=$((FAIL + 1))
+fi
+
 # --- summary ---
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
