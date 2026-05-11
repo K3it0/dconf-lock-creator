@@ -1,0 +1,82 @@
+#!/bin/bash
+# Creates a dconf lock file from one or more dconf settings files.
+#
+# A dconf settings file uses INI syntax:
+#   [org/gnome/desktop/background]
+#   picture-uri='file:///path/to/image.jpg'
+#
+# The resulting lock file contains one absolute path per line:
+#   /org/gnome/desktop/background/picture-uri
+
+set -euo pipefail
+
+usage() {
+    cat >&2 <<EOF
+Usage: $(basename "$0") [-o OUTPUT] FILE [FILE...]
+
+Parses dconf settings files and writes a dconf lock file.
+
+Options:
+  -o OUTPUT   Write lock entries to OUTPUT instead of stdout
+  -h          Show this help
+EOF
+    exit 1
+}
+
+output=""
+while getopts ":o:h" opt; do
+    case "$opt" in
+        o) output="$OPTARG" ;;
+        h) usage ;;
+        :) echo "Error: option -$OPTARG requires an argument." >&2; usage ;;
+        \?) echo "Error: unknown option -$OPTARG." >&2; usage ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+if [ $# -eq 0 ]; then
+    echo "Error: no input files specified." >&2
+    usage
+fi
+
+tmpfile=$(mktemp)
+trap 'rm -f "$tmpfile"' EXIT
+
+for file in "$@"; do
+    if [ ! -f "$file" ]; then
+        echo "Error: file not found: $file" >&2
+        exit 1
+    fi
+
+    current_section=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        # skip blank lines and comments
+        [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+        local_comment_re='^[[:space:]]*[#;]'
+        [[ "$line" =~ $local_comment_re ]] && continue
+
+        # section header: [path/to/section]
+        if [[ "$line" =~ ^\[([^]]+)\]$ ]]; then
+            current_section="${BASH_REMATCH[1]}"
+            # normalise: ensure exactly one leading slash, no trailing slash
+            current_section="/${current_section#/}"
+            current_section="${current_section%/}"
+            continue
+        fi
+
+        # key = value  (key may contain letters, digits, hyphens)
+        if [[ "$line" =~ ^([A-Za-z0-9_-]+)[[:space:]]*= ]] && [ -n "$current_section" ]; then
+            echo "${current_section}/${BASH_REMATCH[1]}" >> "$tmpfile"
+        fi
+    done < "$file"
+done
+
+# deduplicate and sort
+sort -u -o "$tmpfile" "$tmpfile"
+
+if [ -n "$output" ]; then
+    cp "$tmpfile" "$output"
+    echo "Lock file written to: $output" >&2
+else
+    cat "$tmpfile"
+fi
