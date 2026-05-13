@@ -37,6 +37,7 @@ while getopts ":o:d:h" opt; do
 done
 shift $((OPTIND - 1))
 
+# Collect .conf files from the directory specified by -d
 dir_files=()
 if [ -n "$dir_input" ]; then
     if [ ! -d "$dir_input" ]; then
@@ -82,8 +83,12 @@ for file in "${dir_files[@]+"${dir_files[@]}"}" "$@"; do
         fi
 
         # key = value  (key may contain letters, digits, hyphens)
-        if [[ "$line" =~ ^([A-Za-z0-9_-]+)[[:space:]]*= ]] && [ -n "$current_section" ]; then
-            echo "${current_section}/${BASH_REMATCH[1]}" >> "$tmpfile"
+        if [[ "$line" =~ ^([A-Za-z0-9_-]+)[[:space:]]*= ]]; then
+            if [ -z "$current_section" ]; then
+                echo "Warning: key '${BASH_REMATCH[1]}' in $file has no section header — skipping" >&2
+            else
+                echo "${current_section}/${BASH_REMATCH[1]}" >> "$tmpfile"
+            fi
         fi
     done < "$file"
 done
