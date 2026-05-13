@@ -230,6 +230,14 @@ else
     FAIL=$((FAIL + 1))
 fi
 
+echo "=== Windows-style CRLF line endings are handled ==="
+crlf_file="$tmpdir/crlf.conf"
+printf '[org/gnome/desktop/background]\r\npicture-uri=bg.jpg\r\n' > "$crlf_file"
+result=$(bash "$SCRIPT" "$crlf_file")
+assert_eq "CRLF file produces clean lock path" \
+    "/org/gnome/desktop/background/picture-uri" \
+    "$result"
+
 # --- summary ---
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

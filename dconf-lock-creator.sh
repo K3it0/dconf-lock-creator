@@ -68,6 +68,7 @@ for file in "${dir_files[@]+"${dir_files[@]}"}" "$@"; do
 
     current_section=""
     while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
         # skip blank lines and comments
         [[ "$line" =~ ^[[:space:]]*$ ]] && continue
         local_comment_re='^[[:space:]]*[#;]'
